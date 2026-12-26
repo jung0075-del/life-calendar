@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>라이프 달력 시험판 v0.4.0</title>
+<title>라이프 달력 시험판 v0.4.1</title>
 <meta name="claude:search" content="스크린샷과 메모에서 뽑은 키워드를 해마다 이어 보는 라이프 달력의 시험판. 예시 자료로 한 해, 이달, 키워드 추적, 원본 모음, 가져오기, 설정 화면을 눌러 볼 수 있다. 세 해 흐름은 물결, 순위 흐름, 색칸으로 바뀌고 화이트와 다크를 고른다. 휴대폰과 PC 화면에 맞춰 모양이 달라진다.">
 <meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180-v3.png"><link rel="icon" type="image/png" href="icon-192-v3.png"><meta name="apple-mobile-web-app-title" content="라이프 달력">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet">
@@ -133,12 +133,14 @@ const draw=()=>{const box=$('#mi-out');box.replaceChildren();$('#mi-find').hidde
       M.forEach(r=>{const w=el('div','so-row'),pic=/^[\w-]+$/.test(r.asset||''),t=el('div','so-txt');let im=el('div','mi-no','글');if(pic){im=el('a');im.href='/_blob/'+r.asset;im.target='_blank';im.rel='noopener';const g=el('img');g.src=im.href;g.alt='원본 크게 보기';im.append(g)}
         t.append(el('b','',r.title||r.keywords.join(', ')));const k=el('div','so-tags');if(life(r))k.append(el('span','so-kind','생활'));r.keywords.forEach(x=>k.append(el('span','so-tag',x)));t.append(k);if(r.note)t.append(el('span','',r.note));
         t.append(el('span','so-why',`${+r.date.slice(5,7)}월`+(r.monthOnly?'':` ${+r.date.slice(8,10)}일`)+(r.updated&&r.updated!==r.created?`, 고친 날 ${r.updated.slice(0,10)}`:'')));if(r.checkDate)t.append(el('span','so-warn','찍은 날짜를 몰라 넣은 날로 적음'));
-        const b=el('button','so-btn',arm===r.id?'정말 지우기':'지우기');b.dataset.own=1;b.onclick=async()=>{if(arm!==r.id){arm=r.id;return draw()}arm=null;try{await db.doc('entries/'+r.id).delete()}catch(e){msg('지우지 못했습니다. 다시 눌러 주세요.');draw()}};
+        const b=el('button','so-btn',arm===r.id?'정말 지우기':'지우기');b.dataset.own=1;b.onclick=async()=>{if(arm!==r.id){arm=r.id;return draw()}arm=null;try{await db.doc('entries/'+r.id).delete();if(pic&&assets&&!rows.some(x=>x.id!==r.id&&x.asset===r.asset))await assets.delete(r.asset).catch(()=>msg('기록은 지웠지만 원본 그림은 남아 있습니다.'))}catch(e){msg('지우지 못했습니다. 다시 눌러 주세요.');draw()}};
         const a=el('div','so-act');a.append(b);w.append(im,t,a);c.append(w)});box.append(c)}}};
 const save=async(id,d)=>{const t=now();await db.doc('entries/'+id).set({kind:'news',title:'',note:'',asset:'',checkDate:false,...d,created:t,updated:t})};
 $('#mi-find').oninput=()=>draw();
 $('#mi-form').onsubmit=async e=>{e.preventDefault();const i=$('#mi-word'),w=i.value.split(',').map(x=>x.trim()).filter(Boolean).slice(0,3);if(!w.length||!db)return;$('#mi-add').disabled=true;try{await save('k'+Date.now(),{date:now(),keywords:w,by:'화면'});i.value='';msg('넣었습니다.')}catch(x){msg('넣지 못했습니다. 다시 눌러 주세요.')}$('#mi-add').disabled=false};
-window.lifecalSave=async(i,hash)=>{const u=await assets.upload(i.file);await save('s'+hash,{date:i.date,checkDate:!i.src,title:i.title,keywords:i.keywords,asset:u.id,by:'화면'})};
+window.lifecalSave=async(i,hash,name)=>{const ref=db.doc('entries/s'+hash),old=await ref.get(),d={date:i.date,checkDate:!i.src,monthOnly:false};
+  if(old.exists){await ref.update({...d,updated:now()});return}
+  const u=await assets.upload(i.file);try{await save('s'+hash,{...d,title:i.title||name,keywords:i.keywords,asset:u.id,by:'화면'})}catch(e){assets.delete(u.id).catch(()=>{});throw e}};
 (async()=>{const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):null;db=await use('db');if(!db){$('#mi-form').hidden=true;$('#mi-off').hidden=false;return msg('')}
   assets=await use('assets');window.lifecalCan=!!assets;dispatchEvent(new Event('lifecal'));$('#mi-add').disabled=false;msg('불러오는 중입니다');const late=setTimeout(()=>msg('기록을 불러오지 못하고 있습니다. 잠시 뒤 다시 열어 주세요.'),1e4);
   db.collection('entries').onSnapshot(s=>{clearTimeout(late);msg('');rows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>/^\d{4}-\d\d-\d\d/.test(r.date)).map(r=>({...r,keywords:Array.isArray(r.keywords)?r.keywords.map(String):[]}));draw()},()=>{clearTimeout(late);msg('기록을 불러오지 못했습니다. 다시 열어 주세요.')})})();
@@ -200,15 +202,15 @@ const draw=()=>{const box=$('#so-out');box.replaceChildren();const g={keep:[],as
       c.append(el('b','',i.title||(i.kind?KIND[i.kind][0]:i.file.name)));
       const w=el('div','so-tags');if(i.kind)w.append(el('span','so-kind',KIND[i.kind][0]));i.keywords.forEach(x=>w.append(el('span','so-tag',x)));c.append(w);if(i.why)c.append(el('span','so-why',i.why));
       const l=el('label','so-date',''),d=el('input');d.type='datetime-local';d.value=i.date;d.setAttribute('aria-label','찍은 날짜');d.onchange=()=>{if(d.value){i.date=d.value;i.saved=false;i.src='직접 고침';draw()}};l.append(d,el('span',i.src?'so-why':'so-warn',i.src||'찍은 날짜가 없어 파일 날짜로 넣음. 확인해 주세요'));c.append(l);
-      const a=el('div','so-act');if(i.kind)for(const[t,v]of[['담기','keep'],['빼기','skip']])if(place(i)!==v){const b=el('button','so-btn',t);b.dataset.own=1;b.onclick=()=>{if(i.kind==='camera'){i.kind=null;i.why='';say('읽고 나누기를 누르면 이 사진도 읽습니다.')}else i.move=v;draw()};a.append(b)}
+      const a=el('div','so-act');if(i.saved)a.append(el('span','so-why','내 기록에 넣음'));else if(i.kind)for(const[t,v]of[['담기','keep'],['빼기','skip']])if(place(i)!==v){const b=el('button','so-btn',t);b.dataset.own=1;b.onclick=()=>{if(i.kind==='camera'){i.kind=null;i.why='';say('읽고 나누기를 누르면 이 사진도 읽습니다.')}else i.move=v;draw()};a.append(b)}
       r.append(im,c,a);s.append(r)});box.append(s)}
   $('#so-go').disabled=!sample||!!ctl||!items.some(i=>!i.kind);$('#so-stop').hidden=!ctl;const n=items.filter(i=>place(i)==='keep'&&!i.saved).length,b=$('#so-save');b.hidden=!window.lifecalCan||!n;b.textContent=`달력에 ${n}장 넣기`;b.disabled=!!ctl||saving};
-let saving=false;const store=async()=>{saving=true;draw();let n=0;try{for(const i of items.filter(i=>place(i)==='keep'&&!i.saved)){await window.lifecalSave(i,i.hash);i.saved=true;n++}say(`${n}장을 내 기록에 넣었습니다.`)}catch(e){say(`${n}장을 넣고 멈췄습니다. 다시 누르면 남은 것부터 넣습니다.`)}saving=false;draw()};
+let saving=false;const store=async()=>{saving=true;draw();let n=0;try{for(const i of items.filter(i=>place(i)==='keep'&&!i.saved)){await window.lifecalSave(i,i.hash,KIND[i.kind]?.[0]||i.file.name);i.saved=true;n++}say(`${n}장을 내 기록에 넣었습니다.`)}catch(e){say(`${n}장을 넣고 멈췄습니다. 다시 누르면 남은 것부터 넣습니다.`)}saving=false;draw()};
 const add=async fs=>{fs=[...fs];const side=new Map;
   for(const f of fs.filter(f=>/\.json$/i.test(f.name)))try{const j=JSON.parse(await f.text());if(j.title&&j.photoTakenTime)side.set(j.title,iso(new Date(j.photoTakenTime.timestamp*1000)))}catch(e){}
   let dup=0,bad=0;for(const f of fs){if(/\.json$/i.test(f.name))continue;if(!/^image\/(jpeg|png|webp|gif)$/.test(f.type)){bad++;continue}
     const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,24);if(seen.has(h)){dup++;continue}seen.add(h);
-    cam=false;await inside(f);let c=cam;if(!c&&f.type==='image/jpeg'){const b=await createImageBitmap(f).catch(()=>null);if(b){const r=Math.min(b.width,b.height)/Math.max(b.width,b.height);c=Math.abs(r-.5625)<.01||Math.abs(r-.75)<.01;b.close()}}
+    cam=false;await inside(f);const c=cam;
     const[date,src]=await dateOf(f,side);items.push({...(c&&!keeps('camera')?{kind:'camera',sure:true,why:'읽지 않고 먼저 뺌'}:{}),hash:h,file:f,url:URL.createObjectURL(f),date,src,keywords:[]})}
   items.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.file.name.localeCompare(b.file.name,'en',{numeric:true}));
   say(`${items.length}장을 골랐습니다.`+(dup?` 같은 그림 ${dup}장은 한 번만 넣었습니다.`:'')+(bad?` 읽을 수 없는 파일 ${bad}개는 뺐습니다.`:''));draw()};
